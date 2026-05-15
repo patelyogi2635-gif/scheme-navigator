@@ -1,0 +1,32 @@
+# render.yaml — Free deployment on Render.com
+# Push to GitHub → connect Render → auto-deploys
+
+services:
+  # FastAPI backend
+  - type: web
+    name: yojana-api
+    runtime: python
+    buildCommand: pip install -r requirements.txt && python scripts/run_pipeline.py
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false          # set manually in Render dashboard
+      - key: PYTHON_VERSION
+        value: 3.11.0
+    disk:
+      name: yojana-data
+      mountPath: /app/data
+      sizeGB: 1
+
+  # Streamlit frontend
+  - type: web
+    name: yojana-frontend
+    runtime: python
+    buildCommand: pip install streamlit requests
+    startCommand: streamlit run frontend/app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: yojana-api
+          type: web
+          property: host

@@ -1,0 +1,54 @@
+version: "3.9"
+
+services:
+
+  # ── FastAPI backend ──────────────────────────────────────────
+  api:
+    build: .
+    container_name: yojana_api
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data             # persist scraped cache
+      - ./vectorstore:/app/vectorstore  # persist ChromaDB
+      - ./logs:/app/logs
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Streamlit frontend ───────────────────────────────────────
+  frontend:
+    build: .
+    container_name: yojana_frontend
+    command: streamlit run frontend/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+    ports:
+      - "8501:8501"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:8000
+    env_file:
+      - .env
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Pipeline runner (one-shot, seeds ChromaDB) ───────────────
+  pipeline:
+    build: .
+    container_name: yojana_pipeline
+    command: python scripts/run_pipeline.py
+    volumes:
+      - ./data:/app/data
+      - ./vectorstore:/app/vectorstore
+    env_file:
+      - .env
+    profiles:
+      - setup          # only runs with: docker compose --profile setup up pipeline
